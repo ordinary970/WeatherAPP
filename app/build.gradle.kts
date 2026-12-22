@@ -43,7 +43,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.room.runtime)
     annotationProcessor(libs.room.compiler)
+    // JVM 单测用的真实 org.json 实现：android.jar 里的版本在单测中是空桩（方法直接抛异常）
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)
 }
