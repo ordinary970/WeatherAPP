@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.wujiawei.weather.R;
 import com.wujiawei.weather.model.HourlyItem;
+import com.wujiawei.weather.util.TempFormat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +44,8 @@ public class HourlyAdapter extends RecyclerView.Adapter<HourlyAdapter.Holder> {
         HourlyItem item = items.get(position);
         String timeText = position == 0 ? "现在" : item.getShortTime();
         holder.tvTime.setText(timeText);
-        holder.tvTemp.setText(Math.round(item.getTemperature()) + "°");
+        holder.tvTemp.setText(TempFormat.format(holder.itemView.getContext(),
+                item.getTemperature()));
         // 降水概率 0% 不刷存在感，显示占位杠
         String prob = item.getPrecipProb() > 0 ? item.getPrecipProb() + "%" : "—";
         holder.tvProb.setText(prob);

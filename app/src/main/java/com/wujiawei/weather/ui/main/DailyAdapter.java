@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.wujiawei.weather.R;
 import com.wujiawei.weather.model.DailyItem;
+import com.wujiawei.weather.util.TempFormat;
 import com.wujiawei.weather.util.WmoCodeMapper;
 
 import java.util.ArrayList;
@@ -41,8 +42,8 @@ public class DailyAdapter extends RecyclerView.Adapter<DailyAdapter.Holder> {
         DailyItem item = items.get(position);
         holder.tvDate.setText(position == 0 ? "今天" : item.getShortDate());
         holder.tvDesc.setText(WmoCodeMapper.desc(item.getWeatherCode()));
-        holder.tvMax.setText(Math.round(item.getTempMax()) + "°");
-        holder.tvMin.setText(Math.round(item.getTempMin()) + "°");
+        holder.tvMax.setText(TempFormat.format(holder.itemView.getContext(), item.getTempMax()));
+        holder.tvMin.setText(TempFormat.format(holder.itemView.getContext(), item.getTempMin()));
     }
 
     @Override

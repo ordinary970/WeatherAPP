@@ -75,6 +75,14 @@ public class MainActivity extends AppCompatActivity {
         tvCity.setOnClickListener(v ->
                 startActivity(new Intent(this, CityManageActivity.class)));
 
+        // 单位切换按钮：文字随当前单位更新，点击后各页用缓存状态重渲染
+        TextView ibUnit = findViewById(R.id.ibUnit);
+        ibUnit.setText(com.wujiawei.weather.util.TempFormat.isCelsius(this) ? "°C" : "°F");
+        ibUnit.setOnClickListener(v -> {
+            viewModel.toggleUnit();
+            ibUnit.setText(com.wujiawei.weather.util.TempFormat.isCelsius(this) ? "°C" : "°F");
+        });
+
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
         viewModel.getCities().observe(this, this::onCitiesChanged);
 

@@ -234,6 +234,29 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- 24 小时温度折线卡（自定义 View，与逐时列表共用数据源） -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="24 小时温度"
+                        android:textColor="#99FFFFFF"
+                        android:textSize="11sp" />
+
+                    <com.wujiawei.weather.ui.main.TempLineChartView
+                        android:id="@+id/tempChart"
+                        android:layout_width="match_parent"
+                        android:layout_height="120dp"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
                 <!-- 24 小时逐时卡 -->
                 <LinearLayout
                     android:layout_width="match_parent"

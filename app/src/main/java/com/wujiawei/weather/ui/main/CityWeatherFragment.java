@@ -18,6 +18,7 @@ import com.wujiawei.weather.R;
 import com.wujiawei.weather.model.CurrentWeather;
 import com.wujiawei.weather.model.DailyItem;
 import com.wujiawei.weather.model.WeatherBundle;
+import com.wujiawei.weather.util.TempFormat;
 import com.wujiawei.weather.util.WmoCodeMapper;
 
 import java.text.SimpleDateFormat;
@@ -56,7 +57,11 @@ public class CityWeatherFragment extends Fragment {
     private RecyclerView rvDaily;
     private HourlyAdapter hourlyAdapter;
     private DailyAdapter dailyAdapter;
+    private TempLineChartView tempChart;
     private View root;
+
+    /** 最近一次渲染的状态：单位切换时用它重新渲染，不发请求。 */
+    private UiState lastState;
 
     private final SimpleDateFormat updateTimeFormat = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
@@ -107,6 +112,7 @@ public class CityWeatherFragment extends Fragment {
         tvUpdated = view.findViewById(R.id.tvUpdated);
         rvHourly = view.findViewById(R.id.rvHourly);
         rvDaily = view.findViewById(R.id.rvDaily);
+        tempChart = view.findViewById(R.id.tempChart);
 
         hourlyAdapter = new HourlyAdapter();
         rvHourly.setLayoutManager(
@@ -133,6 +139,14 @@ public class CityWeatherFragment extends Fragment {
                 new CityWeatherViewModel.Factory(requireActivity().getApplication(), city))
                 .get(CityWeatherViewModel.class);
         viewModel.getUiState().observe(getViewLifecycleOwner(), this::render);
+
+        // 单位切换（℃/℉）：观察 Activity 级 MainViewModel 的版本号，用缓存状态重渲染
+        new ViewModelProvider(requireActivity()).get(MainViewModel.class)
+                .getUnitVersion().observe(getViewLifecycleOwner(), version -> {
+                    if (lastState != null) {
+                        render(lastState);
+                    }
+                });
     }
 
     private void setupPullToRefresh() {
@@ -146,8 +160,9 @@ public class CityWeatherFragment extends Fragment {
                 viewContent.canScrollVertically(-1));
     }
 
-    /** 三态渲染：只切换可见性与填数据。 */
+    /** 三态渲染：只切换可见性与填数据；同时缓存 lastState 供单位切换重渲染。 */
     private void render(UiState state) {
+        lastState = state;
         viewLoading.setVisibility(state.getStatus() == UiState.Status.LOADING ? View.VISIBLE : View.GONE);
         viewError.setVisibility(state.getStatus() == UiState.Status.ERROR ? View.VISIBLE : View.GONE);
         viewContent.setVisibility(state.getStatus() == UiState.Status.SUCCESS ? View.VISIBLE : View.GONE);
@@ -173,9 +188,9 @@ public class CityWeatherFragment extends Fragment {
         }
         CurrentWeather now = bundle.getCurrent();
         int code = now.getWeatherCode();
-        tvTemp.setText(Math.round(now.getTemperature()) + "°");
+        tvTemp.setText(TempFormat.format(requireContext(), now.getTemperature()));
         tvDesc.setText(WmoCodeMapper.desc(code)
-                + " · 体感 " + Math.round(now.getApparentTemp()) + "°");
+                + " · 体感 " + TempFormat.format(requireContext(), now.getApparentTemp()));
         tvHumidity.setText(now.getHumidity() + "%");
         tvWind.setText(now.getWindDirText() + " " + Math.round(now.getWindSpeed()) + " km/h");
         tvPressure.setText(Math.round(now.getPressure()) + " hPa");
@@ -184,9 +199,10 @@ public class CityWeatherFragment extends Fragment {
 
         DailyItem today = bundle.getDaily().isEmpty() ? null : bundle.getDaily().get(0);
         tvRange.setText(today == null ? ""
-                : "最高 " + Math.round(today.getTempMax())
-                        + "° · 最低 " + Math.round(today.getTempMin()) + "°");
+                : "最高 " + TempFormat.format(requireContext(), today.getTempMax())
+                        + " · 最低 " + TempFormat.format(requireContext(), today.getTempMin()));
 
+        tempChart.setData(bundle.getHourly());
         hourlyAdapter.submit(bundle.getHourly());
         dailyAdapter.submit(bundle.getDaily());
 
@@ -206,7 +222,7 @@ public class CityWeatherFragment extends Fragment {
         }
     }
 
-    /** 动态背景：按天气大类 + 昼夜选渐变。 */
+    /** 动态背景：按天气大类 + 昼夜选渐变（完整套系：晴日/晴夜/阴雨/雪/雾）。 */
     private void applyBackground(int code, boolean isDay) {
         int resId;
         WmoCodeMapper.Category category = WmoCodeMapper.category(code);
@@ -215,7 +231,14 @@ public class CityWeatherFragment extends Fragment {
             case PARTLY_CLOUDY:
                 resId = isDay ? R.drawable.bg_day_clear : R.drawable.bg_night_clear;
                 break;
+            case SNOW:
+                resId = R.drawable.bg_snow;
+                break;
+            case FOG:
+                resId = R.drawable.bg_fog;
+                break;
             default:
+                // 阴 / 雾雨 / 雨 / 雷暴 / 未知 → 灰蓝通用
                 resId = R.drawable.bg_overcast;
                 break;
         }

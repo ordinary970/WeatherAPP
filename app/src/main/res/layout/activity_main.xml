@@ -31,6 +31,20 @@
             android:textStyle="bold"
             tools:text="长沙 ▸" />
 
+        <TextView
+            android:id="@+id/ibUnit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingStart="12dp"
+            android:paddingEnd="4dp"
+            android:text="°C"
+            android:textColor="#FFFFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            tools:text="°C" />
+
         <ImageView
             android:id="@+id/ibSearch"
             android:layout_width="28dp"
