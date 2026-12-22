@@ -29,6 +29,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Windows 中文系统 javac 默认 GBK，必须强制 UTF-8，否则中文常量串进 APK 就乱码
+        encoding = "UTF-8"
     }
 }
 

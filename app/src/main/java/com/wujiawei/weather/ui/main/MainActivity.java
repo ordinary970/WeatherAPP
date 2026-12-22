@@ -23,7 +23,9 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * 棣栭〉锛氬疄鏃跺ぉ姘斿崱 + 涓夋€佸垏鎹?+ 涓嬫媺鍒锋柊銆? * 鍙仛娓叉煋锛氭墍鏈変笟鍔″垽鏂湪 ViewModel 涓?Repository锛堝崟鍚戞暟鎹祦锛孶I 涓嶆寔鏁版嵁锛夈€? */
+ * 首页：实时天气卡 + 三态切换 + 下拉刷新。
+ * 只做渲染：所有业务判断在 ViewModel 与 Repository（单向数据流，UI 不持数据）。
+ */
 public class MainActivity extends AppCompatActivity {
 
     private MainViewModel viewModel;
@@ -77,7 +79,7 @@ public class MainActivity extends AppCompatActivity {
         tvUpdated = findViewById(R.id.tvUpdated);
     }
 
-    /** edge-to-edge锛氭牴甯冨眬鍚冩帀绯荤粺鏍?insets锛岃儗鏅欢浼稿埌鐘舵€佹爮鍚庨潰銆?*/
+    /** edge-to-edge：根布局吃掉系统栏 insets，背景延伸到状态栏后面。 */
     private void applyInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets bars = insets.getInsets(
@@ -86,7 +88,7 @@ public class MainActivity extends AppCompatActivity {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return WindowInsetsCompat.CONSUMED;
         });
-        // 鑳屾櫙鏄繁鑹叉笎鍙橈紝鐘舵€佹爮鍥炬爣淇濇寔鐧借壊
+        // 背景是深色渐变，状态栏图标保持白色
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
                 .setAppearanceLightStatusBars(false);
     }
@@ -102,7 +104,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnRetry).setOnClickListener(v -> viewModel.refresh(true));
     }
 
-    /** 涓夋€佹覆鏌擄細鍙垏鎹㈠彲瑙佹€т笌濉暟鎹紝鏃犱笟鍔￠€昏緫銆?*/
+    /** 三态渲染：只切换可见性与填数据，无业务逻辑。 */
     private void render(UiState state) {
         viewLoading.setVisibility(state.getStatus() == UiState.Status.LOADING ? View.VISIBLE : View.GONE);
         viewError.setVisibility(state.getStatus() == UiState.Status.ERROR ? View.VISIBLE : View.GONE);
@@ -119,29 +121,29 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case LOADING:
             default:
-                // 鍔犺浇涓笉鍔犺浆鍦堬細SwipeRefresh 鐨勬寚绀哄櫒鎴栧眳涓?ProgressBar 浜岄€変竴宸茶鐩?                break;
+                // 居中 ProgressBar 已覆盖加载态，无需额外处理
+                break;
         }
     }
 
     private void bindWeather(WeatherBundle bundle) {
         tvCity.setText(viewModel.getCityName());
 
-        com.wujiawei.weather.model.CurrentWeather now = bundle.getCurrent();
-
+        CurrentWeather now = bundle.getCurrent();
         int code = now.getWeatherCode();
-        tvTemp.setText(Math.round(now.getTemperature()) + "掳");
+        tvTemp.setText(Math.round(now.getTemperature()) + "°");
         tvDesc.setText(WmoCodeMapper.desc(code)
-                + " 路 浣撴劅 " + Math.round(now.getApparentTemp()) + "掳");
+                + " · 体感 " + Math.round(now.getApparentTemp()) + "°");
         tvHumidity.setText(now.getHumidity() + "%");
         tvWind.setText(now.getWindDirText() + " " + Math.round(now.getWindSpeed()) + " km/h");
         tvPressure.setText(Math.round(now.getPressure()) + " hPa");
         tvPrecip.setText(String.format(Locale.getDefault(), "%.1f mm", now.getPrecipitation()));
-        tvUpdated.setText("鏇存柊浜?" + updateTimeFormat.format(new Date(bundle.getFetchedAt())));
+        tvUpdated.setText("更新于 " + updateTimeFormat.format(new Date(bundle.getFetchedAt())));
 
         DailyItem today = bundle.getDaily().isEmpty() ? null : bundle.getDaily().get(0);
         if (today != null) {
-            tvRange.setText("鏈€楂?" + Math.round(today.getTempMax())
-                    + "掳 路 鏈€浣?" + Math.round(today.getTempMin()) + "掳");
+            tvRange.setText("最高 " + Math.round(today.getTempMax())
+                    + "° · 最低 " + Math.round(today.getTempMin()) + "°");
         } else {
             tvRange.setText("");
         }
@@ -149,7 +151,7 @@ public class MainActivity extends AppCompatActivity {
         applyBackground(code, now.isDay());
     }
 
-    /** 鍩虹鐗堝姩鎬佽儗鏅細鎸夊ぉ姘斿ぇ绫?+ 鏄煎閫夋笎鍙橈紝M5 鎵╁埌瀹屾暣 5 濂椼€?*/
+    /** 基础版动态背景：按天气大类 + 昼夜选渐变，M5 扩到完整 5 套。 */
     private void applyBackground(int code, boolean isDay) {
         int resId;
         WmoCodeMapper.Category category = WmoCodeMapper.category(code);
@@ -159,7 +161,7 @@ public class MainActivity extends AppCompatActivity {
                 resId = isDay ? R.drawable.bg_day_clear : R.drawable.bg_night_clear;
                 break;
             default:
-                // 闃?/ 闆?/ 闆?/ 闆?/ 鏈煡 鈫?鐏拌摑閫氱敤
+                // 阴 / 雾 / 雨 / 雪 / 未知 → 灰蓝通用
                 resId = R.drawable.bg_overcast;
                 break;
         }
