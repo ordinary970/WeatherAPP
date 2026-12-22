@@ -15,3 +15,7 @@
 local.properties
 
 .temp/
+
+key.properties
+*.jks
+*.keystore
