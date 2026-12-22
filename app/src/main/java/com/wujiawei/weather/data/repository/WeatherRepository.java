@@ -8,9 +8,12 @@ import com.wujiawei.weather.data.db.WeatherCacheEntity;
 import com.wujiawei.weather.data.remote.HttpUtil;
 import com.wujiawei.weather.data.remote.WeatherApi;
 import com.wujiawei.weather.data.remote.WeatherParser;
+import com.wujiawei.weather.model.City;
 import com.wujiawei.weather.model.WeatherBundle;
 import com.wujiawei.weather.util.CachePolicy;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -148,12 +151,39 @@ public class WeatherRepository {
         void onError(String message);
     }
 
-    /** 城市搜索：Geocoding 中文关键词 → 候选城市列表。 */
+    /** 城市搜索：双查询合并 + 人口排序。
+     *  背景缺陷：GeoNames 搜"长沙"只返回同名乡镇，不含"长沙市"；
+     *  补发一次"长沙 + 市"查询可命中大城市。两路结果按 GeoNames id 去重，
+     *  按人口降序——大城市永远排在同名小地方前面。 */
     public void searchCities(String query, SearchCallback callback) {
         executor.execute(() -> {
             try {
-                callback.onSuccess(WeatherParser.parseCities(
-                        HttpUtil.get(WeatherApi.geocodingUrl(query))));
+                List<City> merged = new ArrayList<>(
+                        WeatherParser.parseCities(HttpUtil.get(WeatherApi.geocodingUrl(query))));
+                String withShi = query.endsWith("市") ? null : query + "市";
+                if (withShi != null) {
+                    try {
+                        List<City> second = WeatherParser.parseCities(
+                                HttpUtil.get(WeatherApi.geocodingUrl(withShi)));
+                        for (City c : second) {
+                            boolean dup = false;
+                            for (City existing : merged) {
+                                if (existing.getGeoId() == c.getGeoId()) {
+                                    dup = true;
+                                    break;
+                                }
+                            }
+                            if (!dup) {
+                                merged.add(c);
+                            }
+                        }
+                    } catch (Exception ignore) {
+                        // 补充查询失败不致命，主查询结果照常返回
+                    }
+                }
+                // 人口降序：大城市在前；无人口数据的排最后
+                merged.sort((a, b) -> Long.compare(b.getPopulation(), a.getPopulation()));
+                callback.onSuccess(merged);
             } catch (Exception e) {
                 callback.onError(e.getClass().getSimpleName() + ": " + e.getMessage());
             }
@@ -166,13 +196,16 @@ public class WeatherRepository {
         void onDuplicate();
     }
 
-    /** 添加城市：查重 → 追加到列表尾部（不选中，不打断当前浏览）。 */
+    /** 添加城市：归一化查重（"长沙市/湖南"与库里"长沙/湖南省"视为同城）→ 追加到列表尾部。 */
     public void addCity(CityEntity city, AddCityCallback callback) {
         executor.execute(() -> {
-            CityEntity dup = db.cityDao().findByName(city.name, city.admin1);
-            if (dup != null) {
-                callback.onDuplicate();
-                return;
+            List<CityEntity> all = db.cityDao().getAll();
+            for (CityEntity existing : all) {
+                if (com.wujiawei.weather.util.CityMatcher.sameCity(
+                        city.name, city.admin1, existing.name, existing.admin1)) {
+                    callback.onDuplicate();
+                    return;
+                }
             }
             city.sortOrder = db.cityDao().count();
             city.selected = false;

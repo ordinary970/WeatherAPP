@@ -97,7 +97,11 @@ public class CityManageActivity extends AppCompatActivity {
             CityEntity city = items.get(position);
 
             holder.tvName.setText(city.name);
-            holder.tvSubtitle.setText(city.admin1 + " · " + city.country);
+            // 副标题：有区县时带上，消歧同名城市
+            String subtitle = city.admin2 == null || city.admin2.isEmpty()
+                    ? city.admin1 + " · " + city.country
+                    : city.admin2 + " · " + city.admin1 + " · " + city.country;
+            holder.tvSubtitle.setText(subtitle);
             holder.tvCurrent.setVisibility(city.selected ? View.VISIBLE : View.GONE);
 
             // 点击：切为当前城市并返回首页（首页 LiveData 自动定位到该页）

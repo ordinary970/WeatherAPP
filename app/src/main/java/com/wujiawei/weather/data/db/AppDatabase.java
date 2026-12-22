@@ -2,9 +2,12 @@ package com.wujiawei.weather.data.db;
 
 import android.content.Context;
 
+import androidx.annotation.NonNull;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
 
 /**
  * Room 数据库单例：两张表，版本 1。
@@ -13,9 +16,17 @@ import androidx.room.RoomDatabase;
  */
 @Database(
         entities = {CityEntity.class, WeatherCacheEntity.class},
-        version = 1,
+        version = 2,
         exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
+
+    /** v1 → v2：city 表新增 admin2 列（搜索候选消歧）。 */
+    private static final Migration MIGRATION_1_2 = new Migration(1, 2) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE city ADD COLUMN admin2 TEXT DEFAULT ''");
+        }
+    };
 
     private static volatile AppDatabase instance;
 
@@ -31,6 +42,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     context.getApplicationContext(),
                                     AppDatabase.class,
                                     "weather.db")
+                            .addMigrations(MIGRATION_1_2)
                             .build();
                 }
             }

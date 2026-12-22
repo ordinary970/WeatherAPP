@@ -20,6 +20,10 @@ public class CityEntity {
     @ColumnInfo(name = "admin1")
     public String admin1;        // 一级行政区，同名消歧用
 
+    /** 二级行政区（区/县），v2 新增：搜索候选消歧"广东 · 汕尾市"。 */
+    @ColumnInfo(name = "admin2")
+    public String admin2 = "";
+
     @ColumnInfo(name = "country")
     public String country;
 

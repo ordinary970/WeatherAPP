@@ -40,8 +40,4 @@ public interface CityDao {
 
     @Query("SELECT * FROM city WHERE id = :id LIMIT 1")
     CityEntity getById(long id);
-
-    /** 同名同省份查重：搜索页添加前先查一次，防止重复添加。 */
-    @Query("SELECT * FROM city WHERE name = :name AND admin1 = :admin1 LIMIT 1")
-    CityEntity findByName(String name, String admin1);
 }

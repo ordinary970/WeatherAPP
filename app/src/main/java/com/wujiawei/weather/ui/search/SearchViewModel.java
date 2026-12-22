@@ -89,7 +89,8 @@ public class SearchViewModel extends AndroidViewModel {
                 new com.wujiawei.weather.data.db.CityEntity();
         entity.name = city.getName();
         entity.admin1 = city.getAdmin1();
-        entity.country = city.getCountry();
+        entity.admin2 = city.getAdmin2();
+        entity.country = city.getCountryDisplay();
         entity.latitude = city.getLatitude();
         entity.longitude = city.getLongitude();
         repository.addCity(entity, new WeatherRepository.AddCityCallback() {

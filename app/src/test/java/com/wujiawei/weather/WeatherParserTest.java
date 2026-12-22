@@ -51,12 +51,17 @@ public class WeatherParserTest {
             + "\"sunset\":[\"2026-12-22T17:36\",\"2026-12-23T17:36\"]}}";
 
     private static final String CITIES_JSON =
-            "{\"results\":[{\"name\":\"长沙\",\"admin1\":\"湖南省\",\"country\":\"中国\","
-            + "\"latitude\":28.19,\"longitude\":112.98},"
-            + "{\"name\":\"长沙县\",\"admin1\":\"湖南省\",\"country\":\"中国\","
-            + "\"latitude\":28.25,\"longitude\":113.08},"
-            + "{\"name\":\"长沙镇\",\"admin1\":\"广东省\",\"country\":\"中国\","
-            + "\"latitude\":23.55,\"longitude\":116.75}],\"generationtime_ms\":1.2}";
+            "{\"results\":[{"
+            + "\"id\":1815577,\"name\":\"长沙市\",\"admin1\":\"湖南\",\"admin2\":\"长沙市\","
+            + "\"country\":\"中国\",\"country_code\":\"CN\","
+            + "\"latitude\":28.19874,\"longitude\":112.97087,\"population\":3093980},"
+            + "{\"id\":1913096,\"name\":\"长沙\",\"admin1\":\"广东\",\"admin2\":\"江门市\","
+            + "\"country\":\"中国\",\"country_code\":\"CN\","
+            + "\"latitude\":22.38111,\"longitude\":113.11466,\"population\":1500},"
+            + "{\"id\":1819954,\"name\":\"长沙\",\"admin1\":\"離島區\",\"admin2\":\"\","
+            + "\"country\":\"\",\"country_code\":\"HK\","
+            + "\"latitude\":22.23572,\"longitude\":113.95342}],"
+            + "\"generationtime_ms\":1.2}";
 
     @Test
     public void parseForecast_mapsCurrentFields() throws JSONException {
@@ -109,13 +114,24 @@ public class WeatherParserTest {
         List<City> cities = WeatherParser.parseCities(CITIES_JSON);
 
         assertEquals(3, cities.size());
-        assertEquals("长沙", cities.get(0).getName());
-        assertEquals("湖南省", cities.get(0).getAdmin1());
-        assertEquals("中国", cities.get(0).getCountry());
-        assertEquals(28.19, cities.get(0).getLatitude(), 0.001);
-        assertEquals(112.98, cities.get(0).getLongitude(), 0.001);
-        // 同名城市靠省份消歧
-        assertEquals("广东省", cities.get(2).getAdmin1());
+
+        // 第一条：大城市主记录，含 id / 人口 / 区县
+        assertEquals(1815577L, cities.get(0).getGeoId());
+        assertEquals("长沙市", cities.get(0).getName());
+        assertEquals("湖南", cities.get(0).getAdmin1());
+        assertEquals("长沙市", cities.get(0).getAdmin2());
+        assertEquals(3093980L, cities.get(0).getPopulation());
+        assertEquals(28.19874, cities.get(0).getLatitude(), 0.001);
+        // 副标题：区县与城市同名时省略，避免"长沙 · 长沙市"
+        assertEquals("湖南 · 长沙市 · 中国", cities.get(0).getSubtitle());
+
+        // 第二条：同名小镇，靠区县消歧
+        assertEquals("广东 · 江门市 · 中国", cities.get(1).getSubtitle());
+
+        // 第三条：中国香港条目，GeoNames 缺 country 字段，须按代码补规范标注
+        assertEquals("離島區", cities.get(2).getAdmin1());
+        assertEquals("中国香港", cities.get(2).getCountryDisplay());
+        assertEquals("離島區 · 中国香港", cities.get(2).getSubtitle());
     }
 
     @Test

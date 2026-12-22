@@ -118,11 +118,15 @@ public final class WeatherParser {
         for (int i = 0; i < results.length(); i++) {
             JSONObject item = results.getJSONObject(i);
             result.add(new City(
+                    item.optLong("id", 0),
                     item.optString("name"),
                     item.optString("admin1"),
+                    item.optString("admin2"),
                     item.optString("country"),
+                    item.optString("country_code"),
                     item.optDouble("latitude", 0),
-                    item.optDouble("longitude", 0)));
+                    item.optDouble("longitude", 0),
+                    item.optLong("population", 0)));
         }
         return result;
     }
