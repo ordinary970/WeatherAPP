@@ -4,4 +4,17 @@
     <string name="error_title">天气加载失败</string>
     <string name="retry">重试</string>
     <string name="pull_to_refresh">下拉刷新</string>
+    <string name="search_city">搜索城市</string>
+    <string name="search_hint">输入城市名，如：长沙</string>
+    <string name="search_doing">正在搜索…</string>
+    <string name="search_empty">未找到该城市，请检查输入</string>
+    <string name="search_failed">搜索失败，请稍后重试</string>
+    <string name="city_added">已添加 %1$s</string>
+    <string name="city_duplicated">该城市已在列表中</string>
+    <string name="manage_title">城市管理</string>
+    <string name="manage_delete_confirm">删除 %1$s？</string>
+    <string name="dialog_confirm">删除</string>
+    <string name="dialog_cancel">取消</string>
+    <string name="empty_hint">还没有添加任何城市</string>
+    <string name="empty_search_button">搜索城市开始</string>
 </resources>

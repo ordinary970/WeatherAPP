@@ -129,4 +129,85 @@ public class WeatherRepository {
     public CityEntity getSelectedCitySync() {
         return db.cityDao().getSelected();
     }
+
+    // ==================== M4：多城市能力 ====================
+
+    /** 城市列表 LiveData：首页 ViewPager 与管理页共用。 */
+    public androidx.lifecycle.LiveData<java.util.List<CityEntity>> cities() {
+        return db.cityDao().getAllLive();
+    }
+
+    /** 首次启动预置城市（异步版，主线程可调）：空表时写入长沙+北京。 */
+    public void seedDefaultsAsync() {
+        executor.execute(this::ensureDefaultCities);
+    }
+
+    /** 城市搜索回调。 */
+    public interface SearchCallback {
+        void onSuccess(java.util.List<com.wujiawei.weather.model.City> cities);
+        void onError(String message);
+    }
+
+    /** 城市搜索：Geocoding 中文关键词 → 候选城市列表。 */
+    public void searchCities(String query, SearchCallback callback) {
+        executor.execute(() -> {
+            try {
+                callback.onSuccess(WeatherParser.parseCities(
+                        HttpUtil.get(WeatherApi.geocodingUrl(query))));
+            } catch (Exception e) {
+                callback.onError(e.getClass().getSimpleName() + ": " + e.getMessage());
+            }
+        });
+    }
+
+    /** 添加城市回调：重复添加会被拒。 */
+    public interface AddCityCallback {
+        void onAdded();
+        void onDuplicate();
+    }
+
+    /** 添加城市：查重 → 追加到列表尾部（不选中，不打断当前浏览）。 */
+    public void addCity(CityEntity city, AddCityCallback callback) {
+        executor.execute(() -> {
+            CityEntity dup = db.cityDao().findByName(city.name, city.admin1);
+            if (dup != null) {
+                callback.onDuplicate();
+                return;
+            }
+            city.sortOrder = db.cityDao().count();
+            city.selected = false;
+            db.cityDao().insert(city);
+            callback.onAdded();
+        });
+    }
+
+    /** 删除城市回调。 */
+    public interface DeleteCityCallback {
+        void onDeleted();
+        void onRefused(String reason);
+    }
+
+    /** 删除城市：最后一个不可删；删的是选中城市时把选中转移到剩余第一个。 */
+    public void deleteCity(long cityId, DeleteCityCallback callback) {
+        executor.execute(() -> {
+            if (db.cityDao().count() <= 1) {
+                callback.onRefused("至少保留一个城市");
+                return;
+            }
+            CityEntity target = db.cityDao().getById(cityId);
+            db.cityDao().delete(cityId);   // 缓存表外键级联清理
+            if (target != null && target.selected) {
+                java.util.List<CityEntity> rest = db.cityDao().getAll();
+                if (!rest.isEmpty()) {
+                    db.cityDao().setSelected(rest.get(0).id);
+                }
+            }
+            callback.onDeleted();
+        });
+    }
+
+    /** 切换选中城市（ViewPager 翻页时调用，异步落库）。 */
+    public void selectCity(long cityId) {
+        executor.execute(() -> db.cityDao().setSelected(cityId));
+    }
 }

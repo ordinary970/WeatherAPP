@@ -5,6 +5,7 @@ import androidx.room.Insert;
 import androidx.room.Query;
 import androidx.room.Update;
 
+import androidx.lifecycle.LiveData;
 import java.util.List;
 
 /** 城市表 DAO。 */
@@ -20,6 +21,10 @@ public interface CityDao {
     @Query("SELECT * FROM city ORDER BY sort_order, id")
     List<CityEntity> getAll();
 
+    /** 城市列表的 LiveData 版本：M4 管理页/首页观察它，增删城市自动刷新。 */
+    @Query("SELECT * FROM city ORDER BY sort_order, id")
+    LiveData<List<CityEntity>> getAllLive();
+
     @Query("SELECT * FROM city WHERE selected = 1 LIMIT 1")
     CityEntity getSelected();
 
@@ -32,4 +37,11 @@ public interface CityDao {
 
     @Query("DELETE FROM city WHERE id = :id")
     void delete(long id);
+
+    @Query("SELECT * FROM city WHERE id = :id LIMIT 1")
+    CityEntity getById(long id);
+
+    /** 同名同省份查重：搜索页添加前先查一次，防止重复添加。 */
+    @Query("SELECT * FROM city WHERE name = :name AND admin1 = :admin1 LIMIT 1")
+    CityEntity findByName(String name, String admin1);
 }
