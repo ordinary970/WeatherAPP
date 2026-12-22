@@ -139,6 +139,11 @@ public class CityWeatherFragment extends Fragment {
         swipeRefresh.setColorSchemeColors(0xFF4A90D9);
         swipeRefresh.setOnRefreshListener(() -> viewModel.refresh(true));
         viewError.findViewById(R.id.btnRetry).setOnClickListener(v -> viewModel.refresh(true));
+        // 关键修复：SwipeRefresh 只检查直接子 View（FrameLayout），它自己永不滚动，
+        // 于是"页面滑到一半也能拉出刷新"。把滚动判断委托给真正的内容 ScrollView：
+        // 已滚离顶部时不再拦截手势，回到顶部才允许下拉刷新。
+        swipeRefresh.setOnChildScrollUpCallback((parent, child) ->
+                viewContent.canScrollVertically(-1));
     }
 
     /** 三态渲染：只切换可见性与填数据。 */
