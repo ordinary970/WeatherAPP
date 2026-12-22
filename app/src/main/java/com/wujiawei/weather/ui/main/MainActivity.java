@@ -10,6 +10,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.wujiawei.weather.R;
@@ -43,6 +45,10 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvPressure;
     private TextView tvPrecip;
     private TextView tvUpdated;
+    private RecyclerView rvHourly;
+    private RecyclerView rvDaily;
+    private HourlyAdapter hourlyAdapter;
+    private DailyAdapter dailyAdapter;
     private View root;
 
     private final SimpleDateFormat updateTimeFormat = new SimpleDateFormat("HH:mm", Locale.getDefault());
@@ -58,7 +64,7 @@ public class MainActivity extends AppCompatActivity {
         setupViewModel();
         setupPullToRefresh();
 
-        viewModel.refresh(false);
+        viewModel.start();
     }
 
     private void bindViews() {
@@ -77,6 +83,18 @@ public class MainActivity extends AppCompatActivity {
         tvPressure = findViewById(R.id.tvPressure);
         tvPrecip = findViewById(R.id.tvPrecip);
         tvUpdated = findViewById(R.id.tvUpdated);
+        rvHourly = findViewById(R.id.rvHourly);
+        rvDaily = findViewById(R.id.rvDaily);
+
+        hourlyAdapter = new HourlyAdapter();
+        LinearLayoutManager hourlyLayout = new LinearLayoutManager(
+                this, LinearLayoutManager.HORIZONTAL, false);
+        rvHourly.setLayoutManager(hourlyLayout);
+        rvHourly.setAdapter(hourlyAdapter);
+
+        dailyAdapter = new DailyAdapter();
+        rvDaily.setLayoutManager(new LinearLayoutManager(this));
+        rvDaily.setAdapter(dailyAdapter);
     }
 
     /** edge-to-edge：根布局吃掉系统栏 insets，背景延伸到状态栏后面。 */
@@ -117,7 +135,7 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case SUCCESS:
                 swipeRefresh.setRefreshing(false);
-                bindWeather(state.getData());
+                bindWeather(state);
                 break;
             case LOADING:
             default:
@@ -126,7 +144,11 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void bindWeather(WeatherBundle bundle) {
+    private void bindWeather(UiState state) {
+        WeatherBundle bundle = state.getData();
+        if (bundle == null) {
+            return;
+        }
         tvCity.setText(viewModel.getCityName());
 
         CurrentWeather now = bundle.getCurrent();
@@ -138,7 +160,7 @@ public class MainActivity extends AppCompatActivity {
         tvWind.setText(now.getWindDirText() + " " + Math.round(now.getWindSpeed()) + " km/h");
         tvPressure.setText(Math.round(now.getPressure()) + " hPa");
         tvPrecip.setText(String.format(Locale.getDefault(), "%.1f mm", now.getPrecipitation()));
-        tvUpdated.setText("更新于 " + updateTimeFormat.format(new Date(bundle.getFetchedAt())));
+        tvUpdated.setText(statusLineText(state.getSource(), bundle.getFetchedAt()));
 
         DailyItem today = bundle.getDaily().isEmpty() ? null : bundle.getDaily().get(0);
         if (today != null) {
@@ -148,7 +170,23 @@ public class MainActivity extends AppCompatActivity {
             tvRange.setText("");
         }
 
+        hourlyAdapter.submit(bundle.getHourly());
+        dailyAdapter.submit(bundle.getDaily());
+
         applyBackground(code, now.isDay());
+    }
+
+    /** 状态条文案：来源决定前缀，UI 只做映射不做判断。 */
+    private String statusLineText(UiState.Source source, long fetchedAt) {
+        String time = updateTimeFormat.format(new Date(fetchedAt));
+        switch (source) {
+            case STALE_OFFLINE:
+                return "离线 · 更新于 " + time;
+            case CACHE_FRESH:
+                return "缓存 · 更新于 " + time;
+            default:
+                return "更新于 " + time;
+        }
     }
 
     /** 基础版动态背景：按天气大类 + 昼夜选渐变，M5 扩到完整 5 套。 */

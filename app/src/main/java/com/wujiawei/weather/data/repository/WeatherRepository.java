@@ -1,58 +1,132 @@
 package com.wujiawei.weather.data.repository;
 
+import android.content.Context;
+
+import com.wujiawei.weather.data.db.AppDatabase;
+import com.wujiawei.weather.data.db.CityEntity;
+import com.wujiawei.weather.data.db.WeatherCacheEntity;
 import com.wujiawei.weather.data.remote.HttpUtil;
 import com.wujiawei.weather.data.remote.WeatherApi;
 import com.wujiawei.weather.data.remote.WeatherParser;
 import com.wujiawei.weather.model.WeatherBundle;
+import com.wujiawei.weather.util.CachePolicy;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 天气数据的唯一入口（Repository 模式）。
- * M2 为纯网络版：固定 2 线程池里同步请求，回调切回调用方线程池。
- * M3 将升级为单一数据源：Room 缓存优先 + 30 分钟新鲜度 + 失败回退，
- * 届时 loadWeather 的对外签名保持不变，UI 层零改动。
+ * 天气数据唯一入口（单一数据源）。
+ * M3 起缓存三层逻辑：
+ *   1. 非强制刷新且缓存新鲜（30 分钟内）→ 直接命中，不发网络请求；
+ *   2. 否则走网络，成功后覆盖写缓存；
+ *   3. 网络失败但存在过缓存 → 回退展示过期数据，标记 STALE_OFFLINE；
+ *      连缓存都没有 → 才报错误态。
+ * 新鲜度判断收敛在本类（UI 不感知缓存存在），策略本身在 CachePolicy 供单测覆盖。
  */
 public class WeatherRepository {
 
     private static volatile WeatherRepository instance;
 
-    public static WeatherRepository getInstance() {
-        if (instance == null) {                 // 双重检查锁：全应用单例
+    public static WeatherRepository getInstance(Context context) {
+        if (instance == null) {
             synchronized (WeatherRepository.class) {
                 if (instance == null) {
-                    instance = new WeatherRepository();
+                    instance = new WeatherRepository(
+                            AppDatabase.getInstance(context.getApplicationContext()));
                 }
             }
         }
         return instance;
     }
 
+    /** 缓存留存上限：超过 7 天的记录在写入时顺手清理。 */
+    private static final long CACHE_RETENTION_MILLIS = 7L * 24 * 60 * 60 * 1000;
+
+    private final AppDatabase db;
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
 
-    private WeatherRepository() { }
+    private WeatherRepository(AppDatabase db) {
+        this.db = db;
+    }
 
-    /** 数据回调：onSuccess/onError 均在工作线程触发，ViewModel 用 postValue 切线程。 */
+    /** 数据回调：onSuccess 带来源标记；均在工作线程触发。 */
     public interface LoadCallback {
-        void onSuccess(WeatherBundle bundle);
+        void onSuccess(WeatherBundle bundle, UiStateSource source);
         void onError(String message);
     }
 
-    /**
-     * 加载某城市天气。
-     * @param forceRefresh M2 版本该参数仅保留签名；M3 起为 true 时绕过缓存新鲜度强制拉新。
-     */
-    public void loadWeather(String cityName, double latitude, double longitude,
-                            boolean forceRefresh, LoadCallback callback) {
+    /** 与 UI 层的 UiState.Source 解耦的来源枚举（避免数据层反向依赖 ui 包）。 */
+    public enum UiStateSource { NETWORK, CACHE_FRESH, STALE_OFFLINE }
+
+    /** 首次启动预置城市（长沙默认选中 + 北京），返回当前选中城市。
+     *  同步方法：调用方（ViewModel 启动逻辑）已在工作线程，避免竞态。 */
+    public CityEntity ensureDefaultCities() {
+        if (db.cityDao().count() == 0) {
+            CityEntity changsha = new CityEntity();
+            changsha.name = "长沙"; changsha.admin1 = "湖南省"; changsha.country = "中国";
+            changsha.latitude = 28.19; changsha.longitude = 112.98;
+            changsha.sortOrder = 0; changsha.selected = true;
+            db.cityDao().insert(changsha);
+
+            CityEntity beijing = new CityEntity();
+            beijing.name = "北京"; beijing.admin1 = "北京市"; beijing.country = "中国";
+            beijing.latitude = 39.90; beijing.longitude = 116.40;
+            beijing.sortOrder = 1; beijing.selected = false;
+            db.cityDao().insert(beijing);
+        }
+        return db.cityDao().getSelected();
+    }
+
+    /** 加载某城市天气：缓存优先 + 网络回填 + 失败回退，见类注释。 */
+    public void loadWeather(CityEntity city, boolean forceRefresh, LoadCallback callback) {
         executor.execute(() -> {
+            WeatherCacheEntity cached = db.cacheDao().get(city.id);
+            long now = System.currentTimeMillis();
+
+            // ① 新鲜缓存直接命中（forceRefresh=true 时跳过，即下拉强制拉新）
+            if (!forceRefresh && cached != null && CachePolicy.isFresh(cached.fetchedAt, now)) {
+                WeatherBundle bundle = parseSafely(cached.rawJson, cached.fetchedAt);
+                if (bundle != null) {
+                    callback.onSuccess(bundle, UiStateSource.CACHE_FRESH);
+                    return;
+                }
+                // 缓存内容损坏（如历史格式变更）→ 当作无缓存继续走网络
+            }
+
+            // ② 请求网络
             try {
-                String json = HttpUtil.get(WeatherApi.forecastUrl(latitude, longitude));
-                callback.onSuccess(WeatherParser.parseForecast(json));
+                String json = HttpUtil.get(WeatherApi.forecastUrl(city.latitude, city.longitude));
+                WeatherBundle bundle = WeatherParser.parseForecast(json);
+                db.cacheDao().upsert(new WeatherCacheEntity(city.id, json, bundle.getFetchedAt()));
+                db.cacheDao().pruneOlderThan(now - CACHE_RETENTION_MILLIS);
+                callback.onSuccess(bundle, UiStateSource.NETWORK);
             } catch (Exception e) {
-                // 网络超时 / HTTP 状态码 / JSON 解析异常统一归口为可读消息
+                // ③ 失败回退：有过期缓存就展示并标记离线，否则才进入错误态
+                if (cached != null) {
+                    WeatherBundle bundle = parseSafely(cached.rawJson, cached.fetchedAt);
+                    if (bundle != null) {
+                        callback.onSuccess(bundle, UiStateSource.STALE_OFFLINE);
+                        return;
+                    }
+                }
                 callback.onError(e.getClass().getSimpleName() + ": " + e.getMessage());
             }
         });
+    }
+
+    private WeatherBundle parseSafely(String rawJson, long fetchedAt) {
+        try {
+            WeatherBundle bundle = WeatherParser.parseForecast(rawJson);
+            // 命中缓存时以库里的 fetchedAt 为准（网络版的抓取时间不适用）
+            return new WeatherBundle(bundle.getCurrent(), bundle.getHourly(),
+                    bundle.getDaily(), bundle.getTimezone(), fetchedAt);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 供 ViewModel 启动时取当前选中城市（同步，调用方须在工作线程）。 */
+    public CityEntity getSelectedCitySync() {
+        return db.cityDao().getSelected();
     }
 }
