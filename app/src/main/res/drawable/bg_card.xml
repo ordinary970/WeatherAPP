@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 半透明白卡：16dp 圆角，白 12%（风格 A 定稿） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#1FFFFFFF" />
+    <corners android:radius="16dp" />
+</shape>
